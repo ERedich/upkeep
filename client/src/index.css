@@ -2,6 +2,12 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
 html {
   height: 100%;
   overflow: hidden;

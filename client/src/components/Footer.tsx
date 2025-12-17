@@ -1,7 +1,7 @@
 import { Box, IconButton, useTheme, useMediaQuery } from '@mui/material'
 import { Brightness4, Brightness7 } from '@mui/icons-material'
 import { useTheme as useThemeContext } from '../contexts/ThemeContext'
-import { ReactNode } from 'react'
+import { ReactNode, useState, useEffect } from 'react'
 
 interface FooterProps {
   children?: ReactNode
@@ -11,7 +11,24 @@ function Footer({ children }: FooterProps) {
   const { mode, toggleTheme } = useThemeContext()
   const theme = useTheme()
   useMediaQuery(theme.breakpoints.down('md')) // Used for responsive behavior
-  const drawerWidth = 280
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    return localStorage.getItem('sidebarCollapsed') === 'true'
+  })
+  const drawerWidth = sidebarCollapsed ? 72 : 280
+
+  // Listen for storage changes to update footer position
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setSidebarCollapsed(localStorage.getItem('sidebarCollapsed') === 'true')
+    }
+    window.addEventListener('storage', handleStorageChange)
+    // Also listen for custom event from sidebar
+    window.addEventListener('sidebarCollapseChange', handleStorageChange)
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      window.removeEventListener('sidebarCollapseChange', handleStorageChange)
+    }
+  }, [])
 
   return (
     <Box
@@ -21,6 +38,7 @@ function Footer({ children }: FooterProps) {
         bottom: 0,
         left: { xs: 0, md: `${drawerWidth}px` },
         right: 0,
+        transition: 'left 0.3s ease',
         bgcolor: 'background.paper',
         borderTop: '1px solid',
         borderColor: 'divider',
@@ -41,7 +59,8 @@ function Footer({ children }: FooterProps) {
         sx={{
           color: 'text.secondary',
           '&:hover': {
-            bgcolor: 'action.hover',
+            bgcolor: `${theme.palette.primary.main}1A`,
+            color: theme.palette.primary.main,
           },
         }}
         aria-label="Toggle theme"

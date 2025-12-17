@@ -295,6 +295,21 @@ pool.query(`
   console.log('users_sites table setup/migration:', err.message);
 });
 
+// Create tasks table if it doesn't exist
+pool.query(`
+  CREATE TABLE IF NOT EXISTS tasks (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )
+`).then(() => {
+  console.log('✓ Tasks table ready');
+}).catch((err) => {
+  console.log('tasks table setup/migration:', err.message);
+});
+
 // Users endpoints
 app.get('/users', async (_req, res) => {
   try {

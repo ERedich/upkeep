@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, ReactNode, useRef, useCallback } from 'react'
 import {
   Box,
   Button,
@@ -8,13 +8,14 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  Snackbar,
 } from '@mui/material'
-import { LockOutlined } from '@mui/icons-material'
 import Dashboard from './components/Dashboard'
 import SiteManager from './pages/SiteManager'
 import UserManagement from './pages/UserManagement'
 import Footer from './components/Footer'
 import Sidebar from './components/Sidebar'
+import UpkeepLogo from './components/UpkeepLogo'
 
 interface User {
   id: number
@@ -33,6 +34,14 @@ function App() {
   const [user, setUser] = useState<User | null>(null)
   const [currentPath, setCurrentPath] = useState('/dashboard')
   const [footerButtons, setFooterButtons] = useState<ReactNode>(null)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    const saved = localStorage.getItem('sidebarCollapsed')
+    return saved === 'true'
+  })
+  const [sessionWarningOpen, setSessionWarningOpen] = useState(false)
+  const inactivityTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const warningTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const lastActivityRef = useRef<number>(Date.now())
 
   // Check if user is already logged in
   useEffect(() => {
@@ -88,7 +97,85 @@ function App() {
     localStorage.removeItem('token')
     setUser(null)
     setFooterButtons(null) // Clear footer buttons on logout
+    setSessionWarningOpen(false)
+    // Clear timers
+    if (inactivityTimerRef.current) {
+      clearTimeout(inactivityTimerRef.current)
+      inactivityTimerRef.current = null
+    }
+    if (warningTimerRef.current) {
+      clearTimeout(warningTimerRef.current)
+      warningTimerRef.current = null
+    }
   }
+
+  const resetInactivityTimer = useCallback(() => {
+    lastActivityRef.current = Date.now()
+    setSessionWarningOpen(false)
+
+    // Clear existing timers
+    if (inactivityTimerRef.current) {
+      clearTimeout(inactivityTimerRef.current)
+    }
+    if (warningTimerRef.current) {
+      clearTimeout(warningTimerRef.current)
+    }
+
+    // Set new warning timer (5 minutes)
+    inactivityTimerRef.current = setTimeout(() => {
+      setSessionWarningOpen(true)
+      
+      // Set logout timer (60 seconds after warning)
+      warningTimerRef.current = setTimeout(() => {
+        handleLogout()
+      }, 60000) // 60 seconds after warning
+    }, 300000) // 5 minutes (300 seconds) of inactivity
+  }, [])
+
+  // Set up activity tracking when user is logged in
+  useEffect(() => {
+    if (!user) {
+      // Clear timers if user logs out
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current)
+        inactivityTimerRef.current = null
+      }
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current)
+        warningTimerRef.current = null
+      }
+      setSessionWarningOpen(false)
+      return
+    }
+
+    // Initialize timer
+    resetInactivityTimer()
+
+    // Activity event handlers
+    const activityEvents = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click']
+    
+    const handleActivity = () => {
+      resetInactivityTimer()
+    }
+
+    // Add event listeners
+    activityEvents.forEach((event) => {
+      window.addEventListener(event, handleActivity, { passive: true })
+    })
+
+    // Cleanup
+    return () => {
+      activityEvents.forEach((event) => {
+        window.removeEventListener(event, handleActivity)
+      })
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current)
+      }
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current)
+      }
+    }
+  }, [user, resetInactivityTimer])
 
   const handleNavigate = (path: string) => {
     setCurrentPath(path)
@@ -109,24 +196,59 @@ function App() {
 
   // Show app if user is logged in
   if (user) {
-
+    const sidebarWidth = sidebarCollapsed ? 72 : 280
     return (
       <Box sx={{ display: 'flex', height: '100vh', bgcolor: 'background.default', overflow: 'hidden' }}>
-        <Sidebar user={user} currentPath={currentPath} onLogout={handleLogout} onNavigate={handleNavigate} />
+        <Sidebar 
+          user={user} 
+          currentPath={currentPath} 
+          onLogout={handleLogout} 
+          onNavigate={handleNavigate}
+          onCollapseChange={setSidebarCollapsed}
+        />
         <Box
           component="main"
           sx={{
             flexGrow: 1,
-            width: { md: 'calc(100% - 280px)' },
+            width: { md: `calc(100% - ${sidebarWidth}px)` },
             height: '100vh',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
+            transition: 'width 0.3s ease',
           }}
         >
           {renderContent()}
           <Footer>{footerButtons}</Footer>
         </Box>
+
+        {/* Session Timeout Warning Toast */}
+        <Snackbar
+          open={sessionWarningOpen}
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+          sx={{
+            top: '24px !important',
+          }}
+        >
+          <Alert
+            severity="warning"
+            onClose={() => {
+              setSessionWarningOpen(false)
+              resetInactivityTimer()
+            }}
+            sx={{
+              minWidth: '300px',
+              bgcolor: 'rgba(237, 108, 2, 0.12)',
+              color: '#ffb74d',
+              border: '1px solid rgba(237, 108, 2, 0.25)',
+              '& .MuiAlert-icon': {
+                color: '#ffb74d',
+              },
+            }}
+          >
+            Your session will be stopped in 60 seconds if you stay inactive.
+          </Alert>
+        </Snackbar>
       </Box>
     )
   }
@@ -138,47 +260,105 @@ function App() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        bgcolor: 'background.default',
+        position: 'relative',
+        overflow: 'hidden',
+        // Dominant dark theme background - industrial CMMS style
+        bgcolor: '#050810',
+        // Wire mesh pattern - industrial texture
+        backgroundImage: `
+          linear-gradient(rgba(255, 152, 0, 0.08) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 152, 0, 0.08) 1px, transparent 1px),
+          linear-gradient(rgba(150, 150, 150, 0.06) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(150, 150, 150, 0.06) 1px, transparent 1px),
+          linear-gradient(rgba(100, 100, 100, 0.04) 0.5px, transparent 0.5px),
+          linear-gradient(90deg, rgba(100, 100, 100, 0.04) 0.5px, transparent 0.5px)
+        `,
+        backgroundSize: '80px 80px, 80px 80px, 40px 40px, 40px 40px, 20px 20px, 20px 20px',
+        backgroundPosition: '0 0, 0 0, 0 0, 0 0, 0 0, 0 0',
         px: 2,
         py: 4,
         overflow: 'auto',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: `
+            radial-gradient(circle at 20% 30%, rgba(255, 152, 0, 0.03) 0%, transparent 40%),
+            radial-gradient(circle at 80% 70%, rgba(255, 152, 0, 0.02) 0%, transparent 40%),
+            radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.3) 0%, transparent 70%)
+          `,
+          pointerEvents: 'none',
+        },
+        '&::after': {
+          content: '""',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'linear-gradient(180deg, rgba(5, 8, 16, 0.6) 0%, rgba(5, 8, 16, 0.85) 100%)',
+          pointerEvents: 'none',
+        },
       }}
     >
-      <Container maxWidth={false} sx={{ maxWidth: { xs: '100%', sm: 500 }, px: { xs: 2, sm: 3 } }}>
+      <Container
+        maxWidth={false}
+        sx={{
+          maxWidth: { xs: '100%', sm: 520 },
+          px: { xs: 2, sm: 3 },
+          position: 'relative',
+          zIndex: 1,
+        }}
+      >
         <Paper
           elevation={0}
           sx={{
-            p: { xs: 3, sm: 4, md: 5 },
+            p: { xs: 4, sm: 5, md: 6 },
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 3,
+            gap: 4,
+            // Industrial dark glassmorphism effect - CMMS style
+            bgcolor: 'rgba(15, 18, 28, 0.92)',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(120, 140, 160, 0.2)',
+            borderRadius: 2,
+            boxShadow: `
+              0 12px 40px rgba(0, 0, 0, 0.6),
+              0 0 0 1px rgba(120, 140, 160, 0.1),
+              inset 0 1px 0 rgba(255, 255, 255, 0.05)
+            `,
+            position: 'relative',
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: '2px',
+              background: 'linear-gradient(90deg, transparent, rgba(120, 140, 160, 0.3), transparent)',
+              borderRadius: '2px 2px 0 0',
+            },
           }}
         >
-          <Box
-            sx={{
-              width: 56,
-              height: 56,
-              borderRadius: 2,
-              bgcolor: 'primary.main',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#fff',
-              mb: 1,
-            }}
-          >
-            <LockOutlined sx={{ fontSize: 32 }} />
+          <Box sx={{ mb: 1, mt: 1 }}>
+            <UpkeepLogo variant="h2" />
           </Box>
 
-          <Typography variant="h4" component="h1" textAlign="center">
-            Welcome to Upkeep
-          </Typography>
           <Typography
-            variant="body2"
-            color="text.secondary"
-            textAlign="center"
-            sx={{ maxWidth: 400 }}
+            variant="body1"
+            sx={{
+              color: 'rgba(255, 255, 255, 0.65)',
+              textAlign: 'center',
+              maxWidth: 400,
+              fontSize: '0.9rem',
+              letterSpacing: '0.03em',
+              fontWeight: 400,
+              textTransform: 'uppercase',
+            }}
           >
             Sign in to access your maintenance dashboard
           </Typography>
@@ -190,12 +370,27 @@ function App() {
               width: '100%',
               display: 'flex',
               flexDirection: 'column',
-              gap: 2.5,
-              mt: 1,
+              gap: 3,
+              mt: 2,
             }}
           >
             {error && (
-              <Alert severity="error" onClose={() => setError(null)}>
+              <Alert
+                severity="error"
+                onClose={() => setError(null)}
+                sx={{
+                  bgcolor: 'rgba(211, 47, 47, 0.12)',
+                  color: '#ff6b6b',
+                  border: '1px solid rgba(211, 47, 47, 0.25)',
+                  borderRadius: 1.5,
+                  '& .MuiAlert-icon': {
+                    color: '#ff5252',
+                  },
+                  '& .MuiAlert-message': {
+                    fontSize: '0.875rem',
+                  },
+                }}
+              >
                 {error}
               </Alert>
             )}
@@ -211,7 +406,38 @@ function App() {
               disabled={loading}
               sx={{
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  bgcolor: 'rgba(0, 0, 0, 0.3)',
+                  color: 'rgba(255, 255, 255, 0.9)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  transition: 'all 0.2s ease',
+                  '& fieldset': {
+                    border: 'none',
+                  },
+                  '&:hover': {
+                    bgcolor: 'rgba(0, 0, 0, 0.4)',
+                    borderColor: 'rgba(120, 140, 160, 0.3)',
+                  },
+                  '&.Mui-focused': {
+                    bgcolor: 'rgba(0, 0, 0, 0.5)',
+                    borderColor: '#ff9800',
+                    borderWidth: '1.5px',
+                    boxShadow: '0 0 0 3px rgba(120, 140, 160, 0.15)',
+                  },
+                },
+                '& .MuiInputLabel-root': {
+                  color: 'rgba(255, 255, 255, 0.55)',
+                  fontSize: '0.875rem',
+                  '&.Mui-focused': {
+                    color: '#ff9800',
+                  },
+                },
+                '& .MuiInputBase-input': {
+                  color: 'rgba(255, 255, 255, 0.95)',
+                  '&::placeholder': {
+                    color: 'rgba(255, 255, 255, 0.4)',
+                    opacity: 1,
+                  },
                 },
               }}
             />
@@ -227,7 +453,38 @@ function App() {
               disabled={loading}
               sx={{
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  bgcolor: 'rgba(0, 0, 0, 0.3)',
+                  color: 'rgba(255, 255, 255, 0.9)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  transition: 'all 0.2s ease',
+                  '& fieldset': {
+                    border: 'none',
+                  },
+                  '&:hover': {
+                    bgcolor: 'rgba(0, 0, 0, 0.4)',
+                    borderColor: 'rgba(120, 140, 160, 0.3)',
+                  },
+                  '&.Mui-focused': {
+                    bgcolor: 'rgba(0, 0, 0, 0.5)',
+                    borderColor: '#ff9800',
+                    borderWidth: '1.5px',
+                    boxShadow: '0 0 0 3px rgba(120, 140, 160, 0.15)',
+                  },
+                },
+                '& .MuiInputLabel-root': {
+                  color: 'rgba(255, 255, 255, 0.55)',
+                  fontSize: '0.875rem',
+                  '&.Mui-focused': {
+                    color: '#ff9800',
+                  },
+                },
+                '& .MuiInputBase-input': {
+                  color: 'rgba(255, 255, 255, 0.95)',
+                  '&::placeholder': {
+                    color: 'rgba(255, 255, 255, 0.4)',
+                    opacity: 1,
+                  },
                 },
               }}
             />
@@ -239,18 +496,39 @@ function App() {
               fullWidth
               disabled={loading || !username || !password}
               sx={{
-                py: 1.5,
-                borderRadius: 2,
-                textTransform: 'none',
-                fontSize: '1rem',
+                py: 1.75,
+                borderRadius: 1.5,
+                textTransform: 'uppercase',
+                fontSize: '0.875rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                bgcolor: '#ff9800',
+                color: '#050810',
+                boxShadow: '0 4px 16px rgba(255, 152, 0, 0.35), 0 0 0 1px rgba(255, 152, 0, 0.2)',
+                border: '1px solid rgba(120, 140, 160, 0.25)',
+                '&:hover': {
+                  bgcolor: '#ffa726',
+                  boxShadow: '0 6px 24px rgba(255, 152, 0, 0.5), 0 0 0 1px rgba(120, 140, 160, 0.25)',
+                  transform: 'translateY(-1px)',
+                },
+                '&:active': {
+                  transform: 'translateY(0)',
+                  boxShadow: '0 2px 8px rgba(255, 152, 0, 0.4)',
+                },
+                '&:disabled': {
+                  bgcolor: 'rgba(255, 152, 0, 0.2)',
+                  color: 'rgba(255, 255, 255, 0.4)',
+                  borderColor: 'rgba(120, 140, 160, 0.15)',
+                  boxShadow: 'none',
+                },
+                transition: 'all 0.2s ease-in-out',
               }}
             >
-              {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
+              {loading ? <CircularProgress size={22} sx={{ color: '#050810' }} /> : 'Sign In'}
             </Button>
           </Box>
         </Paper>
       </Container>
-      <Footer />
     </Box>
   )
 }
