@@ -7,6 +7,8 @@ import type { TableDefinition } from '../types/db';
  * - id (auto-incrementing, primary key) - automatically added
  * - key (text)
  * - name (text)
+ * - remark (text, nullable)
+ * - site_id (integer, foreign key referencing sites.id)
  */
 async function createCostCenterTable() {
   const tableDefinition: TableDefinition = {
@@ -21,6 +23,22 @@ async function createCostCenterTable() {
         name: 'name',
         type: 'TEXT',
         nullable: false,
+      },
+      {
+        name: 'remark',
+        type: 'TEXT',
+        nullable: true,
+      },
+      {
+        name: 'site_id',
+        type: 'INTEGER',
+        nullable: false,
+        foreignKey: {
+          table: 'sites',
+          column: 'id',
+          onDelete: 'RESTRICT',
+          onUpdate: 'CASCADE',
+        },
       },
     ],
     ifNotExists: true,

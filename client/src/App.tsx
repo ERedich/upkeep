@@ -9,10 +9,16 @@ import {
   Alert,
   CircularProgress,
   Snackbar,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
 } from '@mui/material'
 import Dashboard from './components/Dashboard'
 import SiteManager from './pages/SiteManager'
 import UserManagement from './pages/UserManagement'
+import CostCenterManager from './pages/CostCenterManager'
 import Footer from './components/Footer'
 import Sidebar from './components/Sidebar'
 import UpkeepLogo from './components/UpkeepLogo'
@@ -23,7 +29,9 @@ interface User {
   firstName: string
   lastName: string
   email: string
-  site_id: number
+  site_id?: number
+  site_ids?: number[]
+  sites?: Array<{ id: number; key: string; name: string; color: string }>
 }
 
 function App() {
@@ -39,6 +47,7 @@ function App() {
     return saved === 'true'
   })
   const [sessionWarningOpen, setSessionWarningOpen] = useState(false)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const inactivityTimerRef = useRef<NodeJS.Timeout | null>(null)
   const warningTimerRef = useRef<NodeJS.Timeout | null>(null)
   const lastActivityRef = useRef<number>(Date.now())
@@ -93,11 +102,16 @@ function App() {
   }
 
   const handleLogout = () => {
+    setLogoutConfirmOpen(true)
+  }
+
+  const performLogout = useCallback(() => {
     localStorage.removeItem('user')
     localStorage.removeItem('token')
     setUser(null)
     setFooterButtons(null) // Clear footer buttons on logout
     setSessionWarningOpen(false)
+    setLogoutConfirmOpen(false)
     // Clear timers
     if (inactivityTimerRef.current) {
       clearTimeout(inactivityTimerRef.current)
@@ -107,7 +121,7 @@ function App() {
       clearTimeout(warningTimerRef.current)
       warningTimerRef.current = null
     }
-  }
+  }, [])
 
   const resetInactivityTimer = useCallback(() => {
     lastActivityRef.current = Date.now()
@@ -121,16 +135,16 @@ function App() {
       clearTimeout(warningTimerRef.current)
     }
 
-    // Set new warning timer (5 minutes)
-    inactivityTimerRef.current = setTimeout(() => {
-      setSessionWarningOpen(true)
-      
-      // Set logout timer (60 seconds after warning)
-      warningTimerRef.current = setTimeout(() => {
-        handleLogout()
-      }, 60000) // 60 seconds after warning
-    }, 300000) // 5 minutes (300 seconds) of inactivity
-  }, [])
+      // Set new warning timer (5 minutes)
+      inactivityTimerRef.current = setTimeout(() => {
+        setSessionWarningOpen(true)
+        
+        // Set logout timer (60 seconds after warning)
+        warningTimerRef.current = setTimeout(() => {
+          performLogout()
+        }, 60000) // 60 seconds after warning
+      }, 300000) // 5 minutes (300 seconds) of inactivity
+  }, [performLogout])
 
   // Set up activity tracking when user is logged in
   useEffect(() => {
@@ -189,6 +203,8 @@ function App() {
         return <SiteManager onFooterButtons={setFooterButtons} />
       case '/user-management':
         return <UserManagement onFooterButtons={setFooterButtons} />
+      case '/cost-center-manager':
+        return <CostCenterManager onFooterButtons={setFooterButtons} />
       default:
         return <Dashboard user={user} onLogout={handleLogout} />
     }
@@ -225,10 +241,7 @@ function App() {
         {/* Session Timeout Warning Toast */}
         <Snackbar
           open={sessionWarningOpen}
-          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-          sx={{
-            top: '24px !important',
-          }}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         >
           <Alert
             severity="warning"
@@ -249,6 +262,50 @@ function App() {
             Your session will be stopped in 60 seconds if you stay inactive.
           </Alert>
         </Snackbar>
+
+        {/* Logout Confirmation Dialog */}
+        <Dialog
+          open={logoutConfirmOpen}
+          onClose={() => setLogoutConfirmOpen(false)}
+          PaperProps={{
+            sx: {
+              borderRadius: 2,
+              minWidth: 400,
+            },
+          }}
+        >
+          <DialogTitle sx={{ fontWeight: 600, pb: 1 }}>
+            Confirm Logout
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              Are you sure you want to logout? You will need to sign in again to access the system.
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions sx={{ p: 2, pt: 1, gap: 1 }}>
+            <Button
+              onClick={() => setLogoutConfirmOpen(false)}
+              variant="outlined"
+              sx={{
+                borderRadius: 2,
+                textTransform: 'none',
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={performLogout}
+              variant="contained"
+              color="error"
+              sx={{
+                borderRadius: 2,
+                textTransform: 'none',
+              }}
+            >
+              Logout
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Box>
     )
   }

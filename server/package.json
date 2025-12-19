@@ -4,6 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "migrate:rename-site-id": "ts-node src/migrations/rename-site-id-to-view-site.ts",
+    "migrate:rename-view-site": "ts-node src/migrations/rename-view-site-to-site-id.ts",
+    "migrate:add-audit-users": "ts-node src/migrations/add-audit-columns-to-users.ts",
+    "migrate:fix-audit-names": "ts-node src/migrations/fix-audit-column-names.ts",
+    "migrate:add-audit-sites": "ts-node src/migrations/add-audit-columns-to-sites.ts",
+    "migrate:add-audit-costcenter": "ts-node src/migrations/add-audit-columns-to-costcenter.ts",
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
@@ -11,7 +17,9 @@
     "migrate:costcenter": "ts-node-dev --transpile-only src/migrations/create-costcenter.ts",
     "migrate:sites": "ts-node-dev --transpile-only src/migrations/create-sites.ts",
     "migrate:users": "ts-node-dev --transpile-only src/migrations/create-users.ts",
-    "create-admin": "ts-node-dev --transpile-only src/scripts/create-admin-user.ts"
+    "create-admin": "ts-node-dev --transpile-only src/scripts/create-admin-user.ts",
+    "seed-costcenters": "ts-node-dev --transpile-only src/scripts/seed-costcenters.ts",
+    "seed-users": "ts-node-dev --transpile-only src/scripts/seed-users.ts"
   },
   "keywords": [],
   "author": "",

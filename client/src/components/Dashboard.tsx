@@ -1,27 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
-import {
-  Box,
-  Container,
-  Paper,
-  Typography,
-  Stack,
-  Link,
-  Divider,
-} from '@mui/material'
-import { keyframes } from '@mui/system'
-import {
-  Assignment,
-  Schedule,
-  Warning,
-  Build,
-  TrendingUp,
-  CheckCircle,
-  Settings,
-  DragIndicator,
-  History,
-} from '@mui/icons-material'
-import Clock from './Clock'
-import Calendar from './Calendar'
+import { useState } from 'react'
+import { Box, Container, Paper, Typography, Divider, IconButton, useTheme, useMediaQuery } from '@mui/material'
+import { DragIndicator, Settings } from '@mui/icons-material'
 
 interface User {
   id: number
@@ -29,7 +8,7 @@ interface User {
   firstName: string
   lastName: string
   email: string
-  site_id: number
+  site_id?: number
 }
 
 interface DashboardProps {
@@ -37,360 +16,228 @@ interface DashboardProps {
   onLogout?: () => void
 }
 
-interface ActionLogEntry {
-  id: string
-  timestamp: Date
-  user: string
-  action: string
-  workOrderNumber: string
-}
-
 interface KPI {
   id: string
   label: string
   value: string | number
-  trend?: string
-  icon: React.ReactNode
-  color: 'primary' | 'secondary' | 'error' | 'warning' | 'success'
-  actionLog?: ActionLogEntry[]
+  width: number  // Width in grid units (1 = 1 card width)
+  height: number // Height in grid units (1 = 1 card height)
+  gridColumnStart?: number // Optional: specific grid column start position
+  gridRowStart?: number // Optional: specific grid row start position
 }
 
 function Dashboard({ user: _user, onLogout: _onLogout }: DashboardProps) {
-  // Generate random action log entries
-  const generateActionLogEntries = (): ActionLogEntry[] => {
-    const users = ['John Smith', 'Sarah Johnson', 'Mike Davis', 'Emily Brown', 'David Wilson', 'Lisa Anderson', 'Tom Miller', 'Amy Taylor']
-    const actions = [
-      'created a work order',
-      'updated a work order',
-      'completed a work order',
-      'assigned a work order',
-      'cancelled a work order',
-      'reopened a work order',
-      'added a comment to work order',
-      'changed priority of work order',
-    ]
+  const theme = useTheme()
+  const isLg = useMediaQuery(theme.breakpoints.up('lg'))
+  
+  // Grid dimensions: md (4 cols x 8 rows), lg (8 cols x 4 rows)
+  const colsPerRow = isLg ? 8 : 4
+  const rowsPerGrid = isLg ? 4 : 8
+  
+  // Define KPIs with their dimensions
+  const [kpis, setKpis] = useState<KPI[]>([
+    {
+      id: 'dummy-kpi-1',
+      label: 'Dummy KPI',
+      value: '123',
+      width: 1,  // 1 unit width
+      height: 1, // 1 unit height
+      gridColumnStart: 1, // Start at column 1
+      gridRowStart: 1, // Start at row 1
+    },
+    {
+      id: 'kpi-1x2',
+      label: '1x2 KPI',
+      value: '456',
+      width: 1,  // 1 unit width
+      height: 2, // 2 units height
+      gridColumnStart: 2, // Start at column 2
+      gridRowStart: 1, // Start at row 1
+    },
+    {
+      id: 'kpi-2x2',
+      label: '2x2 KPI',
+      value: '789',
+      width: 2,  // 2 units width
+      height: 2, // 2 units height
+      gridColumnStart: 3, // Start at column 3
+      gridRowStart: 1, // Start at row 1
+    },
+    {
+      id: 'kpi-2x1',
+      label: '2x1 KPI',
+      value: '101',
+      width: 2,  // 2 units width
+      height: 1, // 1 unit height
+      gridColumnStart: 5, // Start at column 5
+      gridRowStart: 1, // Start at row 1
+    },
+    {
+      id: 'dummy-kpi-2',
+      label: 'Dummy KPI 2',
+      value: '202',
+      width: 1,  // 1 unit width
+      height: 1, // 1 unit height
+      gridColumnStart: 7, // Start at column 7
+      gridRowStart: 1, // Start at row 1
+    },
+  ])
+
+  const [draggedKpiId, setDraggedKpiId] = useState<string | null>(null)
+  const [dragOverCellIndex, setDragOverCellIndex] = useState<number | null>(null)
+  const [previewCells, setPreviewCells] = useState<Set<number>>(new Set())
+
+  // Calculate occupied cells by KPIs (recalculated when kpis change)
+  const occupiedCells = new Set<number>()
+  kpis.forEach((kpi) => {
+    const startCol = (kpi.gridColumnStart || 1) - 1
+    const startRow = (kpi.gridRowStart || 1) - 1
     
-    const entries: ActionLogEntry[] = []
-    const now = Date.now()
-    
-    // Generate 7 random entries
-    for (let i = 0; i < 7; i++) {
-      const randomUser = users[Math.floor(Math.random() * users.length)]
-      const randomAction = actions[Math.floor(Math.random() * actions.length)]
-      const randomWorkOrder = String(Math.floor(100000 + Math.random() * 900000)) // 6-digit number
-      const randomMinutesAgo = Math.floor(Math.random() * 120) // Random time within last 2 hours
-      const timestamp = new Date(now - randomMinutesAgo * 60 * 1000)
-      
-      entries.push({
-        id: `log-${i}`,
-        timestamp,
-        user: randomUser,
-        action: randomAction,
-        workOrderNumber: randomWorkOrder,
-      })
+    for (let h = 0; h < kpi.height; h++) {
+      for (let w = 0; w < kpi.width; w++) {
+        const cellIndex = (startRow + h) * colsPerRow + (startCol + w)
+        occupiedCells.add(cellIndex)
+      }
     }
-    
-    // Sort by timestamp (newest first)
-    return entries.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
-  }
-
-  // Separate state for action log entries to enable animations
-  const [actionLogEntries, setActionLogEntries] = useState<ActionLogEntry[]>(() => {
-    return generateActionLogEntries()
   })
-  const [newEntryId, setNewEntryId] = useState<string | null>(null)
-  const entryRefs = useRef<Map<string, { element: HTMLElement; position: number }>>(new Map())
-  const containerRef = useRef<HTMLDivElement>(null)
 
-  const [kpis, setKpis] = useState<KPI[]>(() => {
-    const savedOrder = localStorage.getItem('dashboardKpiOrder')
-    const defaultKpis: KPI[] = [
-      {
-        id: 'open-work-orders',
-        label: 'Open Work Orders',
-        value: '12',
-        trend: '+3 this week',
-        icon: <Assignment />,
-        color: 'primary',
-      },
-      {
-        id: 'scheduled-maintenance',
-        label: 'Scheduled Maintenance',
-        value: '8',
-        trend: '2 due today',
-        icon: <Schedule />,
-        color: 'secondary',
-      },
-      {
-        id: 'overdue-tasks',
-        label: 'Overdue Tasks',
-        value: '3',
-        trend: 'Needs attention',
-        icon: <Warning />,
-        color: 'error',
-      },
-      {
-        id: 'active-equipment',
-        label: 'Active Equipment',
-        value: '24',
-        trend: 'All operational',
-        icon: <Build />,
-        color: 'success',
-      },
-      {
-        id: 'mttr',
-        label: 'MTTR (Hours)',
-        value: '2.4',
-        trend: 'Below target',
-        icon: <TrendingUp />,
-        color: 'success',
-      },
-      {
-        id: 'completion-rate',
-        label: 'Completion Rate',
-        value: '94%',
-        trend: '+2% this month',
-        icon: <CheckCircle />,
-        color: 'primary',
-      },
-      {
-        id: 'action-log',
-        label: 'Action Log',
-        value: actionLogEntries.length,
-        icon: <History />,
-        color: 'secondary',
-        actionLog: actionLogEntries,
-      },
-    ]
-
-    if (savedOrder) {
-      try {
-        const order = JSON.parse(savedOrder)
-        const orderedKpis = order.map((id: string) => defaultKpis.find((kpi) => kpi.id === id)).filter(Boolean) as KPI[]
-        // Add any new KPIs that weren't in the saved order (e.g., action-log)
-        const savedIds = new Set(order)
-        const newKpis = defaultKpis.filter((kpi) => !savedIds.has(kpi.id))
-        // Ensure action-log is always included and visible
-        const result = [...orderedKpis, ...newKpis]
-        const hasActionLog = result.some((kpi) => kpi.id === 'action-log')
-        if (!hasActionLog) {
-          const actionLogKpi = defaultKpis.find((kpi) => kpi.id === 'action-log')
-          if (actionLogKpi) {
-            result.push(actionLogKpi)
+  // Create 32 placeholder cards (8 columns × 4 rows)
+  const totalCards = 32
+  // Get cells occupied by other KPIs (excluding the dragged one)
+  const otherKpiCells = new Set<number>()
+  if (draggedKpiId) {
+    kpis.forEach((kpi) => {
+      if (kpi.id !== draggedKpiId) {
+        const startCol = (kpi.gridColumnStart || 1) - 1
+        const startRow = (kpi.gridRowStart || 1) - 1
+        
+        for (let h = 0; h < kpi.height; h++) {
+          for (let w = 0; w < kpi.width; w++) {
+            const cellIndex = (startRow + h) * colsPerRow + (startCol + w)
+            otherKpiCells.add(cellIndex)
           }
         }
-        return result
-      } catch {
-        return defaultKpis
+      }
+    })
+  } else {
+    // If not dragging, use all occupied cells
+    occupiedCells.forEach((cell) => otherKpiCells.add(cell))
+  }
+  
+  const placeholderCards = Array.from({ length: totalCards }, (_, index) => index)
+    .filter((index) => !otherKpiCells.has(index))
+
+  // Calculate cells that would be occupied by a KPI at a given position
+  const calculatePreviewCells = (kpi: KPI, startCellIndex: number): Set<number> => {
+    const startCol = startCellIndex % colsPerRow
+    const startRow = Math.floor(startCellIndex / colsPerRow)
+    const cells = new Set<number>()
+
+    // Check if KPI would fit within grid boundaries
+    if (startCol + kpi.width > colsPerRow || startRow + kpi.height > rowsPerGrid) {
+      return cells // Return empty set if it doesn't fit
+    }
+
+    for (let h = 0; h < kpi.height; h++) {
+      for (let w = 0; w < kpi.width; w++) {
+        const cellIndex = (startRow + h) * colsPerRow + (startCol + w)
+        cells.add(cellIndex)
       }
     }
-    return defaultKpis
-  })
-
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
-  const [isAnimating, setIsAnimating] = useState(false)
-
-  // Simulate new entries appearing periodically (every 10 seconds)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const users = ['John Smith', 'Sarah Johnson', 'Mike Davis', 'Emily Brown', 'David Wilson', 'Lisa Anderson', 'Tom Miller', 'Amy Taylor']
-      const actions = [
-        'created a work order',
-        'updated a work order',
-        'completed a work order',
-        'assigned a work order',
-        'cancelled a work order',
-        'reopened a work order',
-        'added a comment to work order',
-        'changed priority of work order',
-      ]
-      
-      const randomUser = users[Math.floor(Math.random() * users.length)]
-      const randomAction = actions[Math.floor(Math.random() * actions.length)]
-      const randomWorkOrder = String(Math.floor(100000 + Math.random() * 900000))
-      const newEntry: ActionLogEntry = {
-        id: `log-${Date.now()}-${Math.random()}`,
-        timestamp: new Date(),
-        user: randomUser,
-        action: randomAction,
-        workOrderNumber: randomWorkOrder,
-      }
-      
-      setNewEntryId(newEntry.id)
-      
-      // Store current positions before update
-      const currentPositions = new Map<string, number>()
-      entryRefs.current.forEach((ref, id) => {
-        if (ref.element && containerRef.current) {
-          const rect = ref.element.getBoundingClientRect()
-          const containerRect = containerRef.current.getBoundingClientRect()
-          currentPositions.set(id, rect.top - containerRect.top)
-        }
-      })
-      
-      // Update state
-      setActionLogEntries((prev) => {
-        const updated = [newEntry, ...prev]
-        // Update the KPI value
-        setKpis((prevKpis) => 
-          prevKpis.map((kpi) => 
-            kpi.id === 'action-log' 
-              ? { ...kpi, value: updated.length, actionLog: updated }
-              : kpi
-          )
-        )
-        return updated
-      })
-      
-      // After DOM updates, calculate new positions and animate
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          entryRefs.current.forEach((ref, id) => {
-            if (ref.element && containerRef.current && currentPositions.has(id)) {
-              const rect = ref.element.getBoundingClientRect()
-              const containerRect = containerRef.current.getBoundingClientRect()
-              const newPosition = rect.top - containerRect.top
-              const oldPosition = currentPositions.get(id)!
-              const delta = oldPosition - newPosition
-              
-              if (Math.abs(delta) > 1) {
-                // Apply transform to animate from old position
-                ref.element.style.transform = `translateY(${delta}px)`
-                ref.element.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
-                
-                // Animate to new position
-                requestAnimationFrame(() => {
-                  ref.element.style.transform = 'translateY(0)'
-                })
-                
-                // Clear transform after animation
-                setTimeout(() => {
-                  ref.element.style.transform = ''
-                  ref.element.style.transition = ''
-                }, 400)
-              }
-            }
-          })
-        })
-      })
-      
-      // Clear the new entry ID after animation completes
-      setTimeout(() => {
-        setNewEntryId(null)
-      }, 500)
-    }, 10000) // Add a new entry every 10 seconds
-    
-    return () => clearInterval(interval)
-  }, []) // Empty deps - interval is self-contained
-
-  useEffect(() => {
-    // Fetch tasks for KPI calculations
-    fetch('http://localhost:4000/tasks')
-      .then((res) => {
-        if (!res.ok) {
-          // If tasks endpoint doesn't exist or fails, use default values
-          console.warn('Tasks endpoint not available or failed, using default KPI values')
-          return null
-        }
-        return res.json()
-      })
-      .then((data) => {
-        // If fetch failed, data will be null - skip processing
-        if (!data) {
-          return
-        }
-
-        // Ensure data is an array before processing
-        if (!Array.isArray(data)) {
-          console.warn('Tasks API did not return an array:', data)
-          return
-        }
-
-        // Update KPIs based on actual data
-        const openTasks = data.filter((t: any) => t.status === 'open').length
-        const overdueTasks = data.filter((t: any) => {
-          if (!t.created_at) return false
-          const created = new Date(t.created_at)
-          const daysDiff = Math.floor(
-            (Date.now() - created.getTime()) / (1000 * 60 * 60 * 24)
-          )
-          return daysDiff > 7 && t.status === 'open'
-        }).length
-
-        setKpis((prev) => {
-          const openWorkOrdersKpi = prev.find((kpi) => kpi.id === 'open-work-orders')
-          const overdueTasksKpi = prev.find((kpi) => kpi.id === 'overdue-tasks')
-          
-          return prev.map((kpi) => {
-            if (kpi.id === 'open-work-orders' && openWorkOrdersKpi) {
-              return { ...kpi, value: openTasks || kpi.value }
-            }
-            if (kpi.id === 'overdue-tasks' && overdueTasksKpi) {
-              return { ...kpi, value: overdueTasks || kpi.value }
-            }
-            if (kpi.id === 'action-log') {
-              // Keep action log entries in sync
-              return { ...kpi, value: actionLogEntries.length, actionLog: actionLogEntries }
-            }
-            return kpi
-          })
-        })
-      })
-      .catch((err) => {
-        // Silently handle errors - Dashboard will use default KPI values
-        console.warn('Failed to fetch tasks, using default values:', err.message)
-      })
-  }, [])
-
-  const handleDragStart = (index: number) => {
-    setDraggedIndex(index)
+    return cells
   }
 
-  const handleDragOver = (e: React.DragEvent, index: number) => {
+  // Check if all preview cells are available (not occupied by other KPIs)
+  const arePreviewCellsAvailable = (previewCells: Set<number>, draggedKpiId: string): boolean => {
+    // Get cells occupied by other KPIs (excluding the dragged one)
+    const otherKpiCells = new Set<number>()
+    kpis.forEach((kpi) => {
+      if (kpi.id !== draggedKpiId) {
+        const startCol = (kpi.gridColumnStart || 1) - 1
+        const startRow = (kpi.gridRowStart || 1) - 1
+        
+        for (let h = 0; h < kpi.height; h++) {
+          for (let w = 0; w < kpi.width; w++) {
+            const cellIndex = (startRow + h) * colsPerRow + (startCol + w)
+            otherKpiCells.add(cellIndex)
+          }
+        }
+      }
+    })
+
+    // Check if any preview cell is occupied by another KPI
+    for (const cell of previewCells) {
+      if (otherKpiCells.has(cell)) {
+        return false
+      }
+    }
+    return true
+  }
+
+  // Drag and drop handlers
+  const handleDragStart = (kpiId: string) => {
+    setDraggedKpiId(kpiId)
+  }
+
+  const handleDragOver = (e: React.DragEvent, cellIndex: number) => {
     e.preventDefault()
-    setDragOverIndex(index)
+    setDragOverCellIndex(cellIndex)
+
+    if (!draggedKpiId) return
+
+    // Find the dragged KPI
+    const draggedKpi = kpis.find((kpi) => kpi.id === draggedKpiId)
+    if (!draggedKpi) return
+
+    // Calculate preview cells
+    const preview = calculatePreviewCells(draggedKpi, cellIndex)
+    setPreviewCells(preview)
   }
 
   const handleDragLeave = () => {
-    setDragOverIndex(null)
+    setDragOverCellIndex(null)
+    setPreviewCells(new Set())
   }
 
-  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
+  const handleDrop = (e: React.DragEvent, cellIndex: number) => {
     e.preventDefault()
-    setDragOverIndex(null)
+    setDragOverCellIndex(null)
+    setPreviewCells(new Set())
 
-    if (draggedIndex === null || draggedIndex === dropIndex) {
-      setDraggedIndex(null)
+    if (!draggedKpiId) return
+
+    // Find the dragged KPI
+    const draggedKpi = kpis.find((kpi) => kpi.id === draggedKpiId)
+    if (!draggedKpi) return
+
+    // Calculate preview cells and check if they're available
+    const preview = calculatePreviewCells(draggedKpi, cellIndex)
+    if (preview.size === 0 || !arePreviewCellsAvailable(preview, draggedKpiId)) {
+      // Invalid drop position - don't update
+      setDraggedKpiId(null)
       return
     }
 
-    setIsAnimating(true)
-    
-    // Small delay to ensure the drag end animation completes
-    setTimeout(() => {
-      const newKpis = [...kpis]
-      const draggedItem = newKpis[draggedIndex]
-      newKpis.splice(draggedIndex, 1)
-      newKpis.splice(dropIndex, 0, draggedItem)
+    // Calculate new position from cell index
+    const newRow = Math.floor(cellIndex / colsPerRow) + 1
+    const newCol = (cellIndex % colsPerRow) + 1
 
-      setKpis(newKpis)
-      setDraggedIndex(null)
+    // Update KPI position
+    setKpis((prevKpis) =>
+      prevKpis.map((kpi) =>
+        kpi.id === draggedKpiId
+          ? { ...kpi, gridColumnStart: newCol, gridRowStart: newRow }
+          : kpi
+      )
+    )
 
-      // Save order to localStorage
-      const order = newKpis.map((kpi) => kpi.id)
-      localStorage.setItem('dashboardKpiOrder', JSON.stringify(order))
-
-      // Reset animation flag after transition completes
-      setTimeout(() => {
-        setIsAnimating(false)
-      }, 300)
-    }, 50)
+    setDraggedKpiId(null)
   }
 
   const handleDragEnd = () => {
-    setDraggedIndex(null)
-    setDragOverIndex(null)
+    setDraggedKpiId(null)
+    setDragOverCellIndex(null)
+    setPreviewCells(new Set())
   }
 
   return (
@@ -399,437 +246,215 @@ function Dashboard({ user: _user, onLogout: _onLogout }: DashboardProps) {
         flex: 1,
         height: '100%',
         bgcolor: 'background.default',
-        overflow: 'hidden',
+        overflowY: 'auto',
+        overflowX: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         position: 'relative',
       }}
     >
-        <Container 
-          maxWidth={false} 
-          sx={{ 
-            pt: { xs: 2, sm: 3, md: 4 }, 
-            px: { xs: 2, sm: 3, md: 4 }, 
-            pb: 10, 
-            flex: 1,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
+      <Container 
+        maxWidth={false} 
+        sx={{ 
+          pt: { xs: 2, sm: 3, md: 4 }, 
+          px: { xs: 2, sm: 3, md: 4 }, 
+          pb: 10, 
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: '1fr',           // 1 column on mobile
+              sm: 'repeat(2, 1fr)', // 2 columns on small screens
+              md: 'repeat(4, 1fr)', // 4 columns on medium screens
+              lg: 'repeat(8, 1fr)', // 8 columns on large screens
+            },
+            gap: 2,
+            width: '100%',
+            gridAutoRows: 'minmax(200px, auto)', // Minimum row height
+            gridTemplateRows: isLg 
+              ? `repeat(4, minmax(200px, auto))` // 4 rows on large screens (8 cols x 4 rows)
+              : `repeat(8, minmax(200px, auto))`, // 8 rows on medium screens (4 cols x 8 rows)
           }}
         >
-          <Stack spacing={3} sx={{ height: '100%', overflow: 'hidden' }}>
-            {/* Header with Clock */}
+          {/* Render KPIs */}
+          {kpis.map((kpi) => (
             <Paper
+              key={kpi.id}
               elevation={0}
               sx={{
-                p: { xs: 2, sm: 3 },
+                p: 0,
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
                 display: 'flex',
-                flexDirection: { xs: 'column', sm: 'row' },
-                alignItems: { xs: 'flex-start', sm: 'center' },
-                justifyContent: 'flex-end',
-                gap: 2,
+                flexDirection: 'column',
+                height: '100%',
+                opacity: draggedKpiId === kpi.id ? 0.5 : 1,
+                transition: 'opacity 0.2s ease',
+                position: 'relative',
+                gridColumn: {
+                  xs: 'span 1',
+                  sm: `span ${Math.min(kpi.width, 2)}`, // Max 2 on small screens
+                  md: `span ${Math.min(kpi.width, 4)}`, // Max 4 on medium screens
+                  lg: kpi.gridColumnStart 
+                    ? `${kpi.gridColumnStart} / span ${kpi.width}`
+                    : `span ${kpi.width}`,
+                },
+                gridRow: {
+                  xs: `span ${kpi.height}`,
+                  sm: `span ${kpi.height}`,
+                  md: kpi.gridRowStart
+                    ? `${kpi.gridRowStart} / span ${kpi.height}`
+                    : `span ${kpi.height}`,
+                },
               }}
             >
-              <Clock />
-            </Paper>
+              {/* Settings Icon - Top Right */}
+              <IconButton
+                onClick={() => {
+                  // TODO: Open KPI settings modal
+                  console.log('Open settings for KPI:', kpi.id)
+                }}
+                size="small"
+                sx={{
+                  position: 'absolute',
+                  top: 16, // Align with title area padding (p: 2 = 16px)
+                  right: 8,
+                  zIndex: 2,
+                  color: 'text.secondary',
+                  '&:hover': {
+                    color: 'primary.main',
+                    bgcolor: 'transparent',
+                  },
+                }}
+              >
+                <Settings sx={{ fontSize: 18 }} />
+              </IconButton>
 
-          {/* KPI Cards */}
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: '1fr',
-                sm: 'repeat(2, 1fr)',
-                md: 'repeat(6, 1fr)',
-              },
-              gap: 2,
-              width: '100%',
-              position: 'relative',
-            }}
-          >
-            {kpis.map((kpi, index) => {
-              const isDragged = draggedIndex === index
-              const isDragOver = dragOverIndex === index
-              
-              // Special rendering for Action Log KPI
-              if (kpi.id === 'action-log' && kpi.actionLog) {
-                return (
-                  <Paper
-                    key={kpi.id}
-                    onDragOver={(e) => handleDragOver(e, index)}
-                    onDragLeave={handleDragLeave}
-                    onDrop={(e) => handleDrop(e, index)}
-                    elevation={0}
-                    sx={{
-                      p: 2.5,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 1.5,
-                      height: '100%',
-                      gridColumn: { xs: '1', sm: 'span 2', md: 'span 2' },
-                      transition: isAnimating 
-                        ? 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
-                        : 'transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, border-color 0.2s ease',
-                      opacity: isDragged ? 0.5 : 1,
-                      transform: isDragged 
-                        ? 'scale(0.95)' 
-                        : isDragOver 
-                          ? 'scale(1.05)' 
-                          : isAnimating 
-                            ? 'scale(1)' 
-                            : 'none',
-                      boxShadow: isDragOver ? 4 : isAnimating ? 2 : 0,
-                      border: isDragOver ? '2px dashed' : '1px solid',
-                      borderColor: isDragOver ? 'primary.main' : 'divider',
-                      position: 'relative',
-                      zIndex: isDragged ? 1000 : isDragOver ? 999 : isAnimating ? 10 : 1,
-                      '&:hover': {
-                        transform: draggedIndex === null && !isAnimating ? 'translateY(-2px)' : undefined,
-                        boxShadow: draggedIndex === null && !isAnimating ? 2 : undefined,
-                      },
-                    }}
-                  >
-                    {/* Settings Icon - Top Right */}
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        zIndex: 2,
-                      }}
-                    >
-                      <Settings
-                        sx={{
-                          fontSize: 18,
-                          color: 'text.secondary',
-                          cursor: 'pointer',
-                          transition: 'color 0.2s ease, transform 0.2s ease',
-                          '&:hover': {
-                            color: 'primary.main',
-                            transform: 'rotate(90deg)',
-                          },
-                        }}
-                      />
-                    </Box>
-
-                    {/* Drag Handle - Bottom Right */}
-                    <Box
-                      draggable
-                      onDragStart={() => handleDragStart(index)}
-                      onDragEnd={handleDragEnd}
-                      sx={{
-                        position: 'absolute',
-                        bottom: 8,
-                        right: 8,
-                        zIndex: 2,
-                        cursor: 'grab',
-                        color: 'text.secondary',
-                        transition: 'color 0.2s ease',
-                        '&:hover': {
-                          color: 'primary.main',
-                        },
-                        '&:active': {
-                          cursor: 'grabbing',
-                        },
-                      }}
-                    >
-                      <DragIndicator sx={{ fontSize: 20 }} />
-                    </Box>
-
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1.5,
-                        mb: 1,
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 2,
-                          bgcolor: `${kpi.color}.light`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: `${kpi.color}.main`,
-                        }}
-                      >
-                        {kpi.icon}
-                      </Box>
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        {kpi.label}
-                      </Typography>
-                    </Box>
-
-                    <Box
-                      sx={{
-                        flex: 1,
-                        overflowY: 'auto',
-                        maxHeight: '400px',
-                        pr: 1,
-                        '&::-webkit-scrollbar': {
-                          width: '6px',
-                        },
-                        '&::-webkit-scrollbar-track': {
-                          background: 'transparent',
-                        },
-                        '&::-webkit-scrollbar-thumb': {
-                          background: 'rgba(0, 0, 0, 0.2)',
-                          borderRadius: '3px',
-                          '&:hover': {
-                            background: 'rgba(0, 0, 0, 0.3)',
-                          },
-                        },
-                      }}
-                    >
-                      <Box
-                        ref={containerRef}
-                        sx={{
-                          position: 'relative',
-                          display: 'flex',
-                          flexDirection: 'column',
-                        }}
-                      >
-                        {kpi.actionLog.map((entry, entryIndex) => {
-                          const formatTime = (date: Date) => {
-                            const day = date.getDate().toString().padStart(2, '0')
-                            const month = (date.getMonth() + 1).toString().padStart(2, '0')
-                            const year = date.getFullYear()
-                            const hours = date.getHours().toString().padStart(2, '0')
-                            const minutes = date.getMinutes().toString().padStart(2, '0')
-                            return `${day}.${month}.${year} ${hours}:${minutes}`
-                          }
-                          
-                          const isNewEntry = newEntryId === entry.id
-                          
-                          const slideDown = keyframes`
-                            0% {
-                              transform: translateY(-100%);
-                              opacity: 0;
-                            }
-                            100% {
-                              transform: translateY(0);
-                              opacity: 1;
-                            }
-                          `
-                          
-                          return (
-                            <Box
-                              key={entry.id}
-                              ref={(el: HTMLDivElement | null) => {
-                                if (el) {
-                                  entryRefs.current.set(entry.id, {
-                                    element: el,
-                                    position: entryIndex,
-                                  })
-                                } else {
-                                  entryRefs.current.delete(entry.id)
-                                }
-                              }}
-                              sx={{
-                                animation: isNewEntry ? `${slideDown} 0.4s ease-out` : 'none',
-                                transition: isNewEntry 
-                                  ? 'none' 
-                                  : 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-                                mb: entryIndex < kpi.actionLog!.length - 1 ? 1.5 : 0,
-                                position: 'relative',
-                                willChange: 'transform',
-                              }}
-                            >
-                              <Typography
-                                variant="body2"
-                                sx={{
-                                  fontSize: '0.75rem',
-                                  color: 'text.secondary',
-                                  lineHeight: 1.6,
-                                }}
-                              >
-                                <Box component="span" sx={{ fontWeight: 500, color: 'text.primary' }}>
-                                  {formatTime(entry.timestamp)}
-                                </Box>
-                                {' - '}
-                                <Link
-                                  href="#"
-                                  onClick={(e) => {
-                                    e.preventDefault()
-                                    // Future: Navigate to user profile
-                                    console.log('User clicked:', entry.user)
-                                  }}
-                                  sx={{
-                                    color: 'primary.main',
-                                    textDecoration: 'none',
-                                    fontWeight: 500,
-                                    '&:hover': {
-                                      textDecoration: 'underline',
-                                    },
-                                  }}
-                                >
-                                  {entry.user}
-                                </Link>
-                                {' '}
-                                {entry.action}
-                                {' '}
-                                <Link
-                                  href="#"
-                                  onClick={(e) => {
-                                    e.preventDefault()
-                                    // Future: Navigate to work order
-                                    console.log('Work order clicked:', entry.workOrderNumber)
-                                  }}
-                                  sx={{
-                                    color: 'primary.main',
-                                    textDecoration: 'none',
-                                    fontWeight: 500,
-                                    '&:hover': {
-                                      textDecoration: 'underline',
-                                    },
-                                  }}
-                                >
-                                  #{entry.workOrderNumber}
-                                </Link>
-                              </Typography>
-                              {entryIndex < kpi.actionLog!.length - 1 && (
-                                <Divider sx={{ mt: 1.5, opacity: 0.3 }} />
-                              )}
-                            </Box>
-                          )
-                        })}
-                      </Box>
-                    </Box>
-                  </Paper>
-                )
-              }
-              
-              // Standard KPI rendering
-              return (
-                <Paper
-                  key={kpi.id}
-                  onDragOver={(e) => handleDragOver(e, index)}
-                  onDragLeave={handleDragLeave}
-                  onDrop={(e) => handleDrop(e, index)}
-                  elevation={0}
+              {/* Title Area */}
+              <Box
+                sx={{
+                  p: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'flex-start',
+                  gap: 1,
+                }}
+              >
+                <IconButton
+                  draggable
+                  onDragStart={() => handleDragStart(kpi.id)}
+                  onDragEnd={handleDragEnd}
+                  size="small"
                   sx={{
-                    p: 2.5,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 1.5,
-                    height: '100%',
-                    transition: isAnimating 
-                      ? 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
-                      : 'transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, border-color 0.2s ease',
-                    opacity: isDragged ? 0.5 : 1,
-                    transform: isDragged 
-                      ? 'scale(0.95)' 
-                      : isDragOver 
-                        ? 'scale(1.05)' 
-                        : isAnimating 
-                          ? 'scale(1)' 
-                          : 'none',
-                    boxShadow: isDragOver ? 4 : isAnimating ? 2 : 0,
-                    border: isDragOver ? '2px dashed' : '1px solid',
-                    borderColor: isDragOver ? 'primary.main' : 'divider',
-                    position: 'relative',
-                    zIndex: isDragged ? 1000 : isDragOver ? 999 : isAnimating ? 10 : 1,
+                    cursor: 'grab',
+                    color: 'text.secondary',
+                    p: 0.5,
                     '&:hover': {
-                      transform: draggedIndex === null && !isAnimating ? 'translateY(-2px)' : undefined,
-                      boxShadow: draggedIndex === null && !isAnimating ? 2 : undefined,
+                      color: 'primary.main',
+                      bgcolor: 'transparent',
+                    },
+                    '&:active': {
+                      cursor: 'grabbing',
                     },
                   }}
                 >
-                  {/* Settings Icon - Top Right */}
-                  <Box
-                    sx={{
-                      position: 'absolute',
-                      top: 8,
-                      right: 8,
-                      zIndex: 2,
-                    }}
-                  >
-                    <Settings
-                      sx={{
-                        fontSize: 18,
-                        color: 'text.secondary',
-                        cursor: 'pointer',
-                        transition: 'color 0.2s ease, transform 0.2s ease',
-                        '&:hover': {
-                          color: 'primary.main',
-                          transform: 'rotate(90deg)',
-                        },
-                      }}
-                    />
-                  </Box>
-
-                  {/* Drag Handle - Bottom Right */}
-                  <Box
-                    draggable
-                    onDragStart={() => handleDragStart(index)}
-                    onDragEnd={handleDragEnd}
-                    sx={{
-                      position: 'absolute',
-                      bottom: 8,
-                      right: 8,
-                      zIndex: 2,
-                      cursor: 'grab',
-                      color: 'text.secondary',
-                      transition: 'color 0.2s ease',
-                      '&:hover': {
-                        color: 'primary.main',
-                      },
-                      '&:active': {
-                        cursor: 'grabbing',
-                      },
-                    }}
-                  >
-                    <DragIndicator sx={{ fontSize: 20 }} />
-                  </Box>
-
-                <Box
-                  sx={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 2,
-                    bgcolor: `${kpi.color}.light`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: `${kpi.color}.main`,
-                    mb: 1.5,
-                  }}
-                >
-                  {kpi.icon}
-                </Box>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                  {kpi.value}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
+                  <DragIndicator sx={{ fontSize: 18 }} />
+                </IconButton>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
                   {kpi.label}
                 </Typography>
-              </Paper>
-              )
-            })}
-          </Box>
+              </Box>
 
-          {/* Calendar */}
-          <Box
-            sx={{
-              width: '100%',
-            }}
-          >
-            <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, height: '100%' }}>
-              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
-                Maintenance Calendar
-              </Typography>
-              <Calendar />
+              {/* Divider */}
+              <Divider sx={{ borderColor: 'divider' }} />
+
+              {/* Value Area */}
+              <Box
+                sx={{
+                  p: 2,
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Typography variant="h4" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  {kpi.value}
+                </Typography>
+              </Box>
             </Paper>
-          </Box>
-        </Stack>
+          ))}
+
+          {/* Render all cells (placeholders + preview) */}
+          {Array.from({ length: totalCards }, (_, index) => index).map((cardIndex) => {
+            const isOccupied = otherKpiCells.has(cardIndex)
+            const isInPreview = previewCells.has(cardIndex)
+            const isValidDrop = isInPreview && previewCells.size > 0 && draggedKpiId
+              ? arePreviewCellsAvailable(previewCells, draggedKpiId)
+              : false
+
+            // Calculate grid position
+            const col = (cardIndex % colsPerRow) + 1
+            const row = Math.floor(cardIndex / colsPerRow) + 1
+
+            // Don't render if occupied and not in preview
+            if (isOccupied && !isInPreview) {
+              return null
+            }
+
+            return (
+              <Paper
+                key={`cell-${cardIndex}`}
+                elevation={0}
+                onDragOver={(e) => handleDragOver(e, cardIndex)}
+                onDragLeave={handleDragLeave}
+                onDrop={(e) => handleDrop(e, cardIndex)}
+                sx={{
+                  p: 2.5,
+                  minHeight: '200px',
+                  border: isInPreview ? '2px dashed' : '1px solid',
+                  borderColor: isInPreview
+                    ? isValidDrop
+                      ? 'primary.main'
+                      : 'error.main'
+                    : 'divider',
+                  bgcolor: isInPreview
+                    ? isValidDrop
+                      ? 'action.hover'
+                      : 'error.light'
+                    : 'background.paper',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'text.secondary',
+                  opacity: isInPreview ? (isValidDrop ? 0.5 : 0.3) : 0.3,
+                  transition: 'all 0.2s ease',
+                  gridColumn: {
+                    xs: 'span 1',
+                    sm: 'span 1',
+                    md: `${col} / span 1`,
+                  },
+                  gridRow: {
+                    xs: `span 1`,
+                    sm: `span 1`,
+                    md: `${row} / span 1`,
+                  },
+                }}
+              >
+                {/* Cell content */}
+              </Paper>
+            )
+          })}
+        </Box>
       </Container>
     </Box>
   )
 }
 
 export default Dashboard
-

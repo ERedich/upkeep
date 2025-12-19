@@ -183,8 +183,16 @@ export const ThemeContextProvider = ({ children }: ThemeContextProviderProps) =>
               root: {
                 '&.MuiInputLabel-outlined': {
                   transition: 'left 0.2s ease, right 0.2s ease, transform 0.2s ease',
+                },
+                '&[style*="right"]': {
+                  textAlign: 'right',
                   '&.MuiInputLabel-shrink': {
-                    transform: 'translate(0, -9px) scale(0.75)',
+                    textAlign: 'right',
+                    '& > span': {
+                      textAlign: 'right',
+                      display: 'block',
+                      width: '100%',
+                    },
                   },
                 },
               },
@@ -202,10 +210,23 @@ export const ThemeContextProvider = ({ children }: ThemeContextProviderProps) =>
                       left: 'auto !important',
                       right: 14,
                       transformOrigin: 'top right',
+                      textAlign: 'right',
+                      justifyContent: 'flex-end',
                       '&.MuiInputLabel-shrink': {
                         transform: 'translate(0, -9px) scale(0.75)',
                         right: 14,
                         left: 'auto !important',
+                        textAlign: 'right',
+                        width: 'auto',
+                        maxWidth: 'calc(100% - 28px)',
+                        transformOrigin: 'top right',
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        alignItems: 'flex-start',
+                        '& > span': {
+                          textAlign: 'right',
+                          display: 'inline-block',
+                        },
                       },
                     },
                   },
@@ -215,10 +236,12 @@ export const ThemeContextProvider = ({ children }: ThemeContextProviderProps) =>
                       left: 14,
                       right: 'auto',
                       transformOrigin: 'top left',
+                      textAlign: 'left',
                       '&.MuiInputLabel-shrink': {
                         transform: 'translate(14px, -9px) scale(0.75)',
                         left: 14,
                         right: 'auto',
+                        textAlign: 'left',
                       },
                     },
                   },

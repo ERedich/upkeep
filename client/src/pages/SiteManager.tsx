@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { apiFetch } from '../utils/api'
 import {
   Box,
   Container,
@@ -15,17 +16,31 @@ import {
   useTheme,
   useMediaQuery,
   InputAdornment,
+  Menu,
+  MenuItem,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Snackbar,
+  Slide,
 } from '@mui/material'
 import { keyframes } from '@mui/system'
-import { Add, Delete, Edit, Close, Search } from '@mui/icons-material'
+import { Add, Delete, Edit, Close, Search, MoreVert, Save } from '@mui/icons-material'
 import { DataGrid } from '@mui/x-data-grid'
-import type { GridColDef, GridRenderEditCellParams, GridRowSelectionModel, GridRowParams } from '@mui/x-data-grid'
+import type { GridColDef, GridRenderEditCellParams, GridRowSelectionModel, GridRowParams, GridPaginationModel } from '@mui/x-data-grid'
+import { useDataGridContextMenu } from '../hooks/useDataGridContextMenu'
 
 interface Site {
   id: number
   key: string
   name: string
   color: string
+  createdBy?: number | null
+  createdOn?: string | null
+  updatedBy?: number | null
+  updatedOn?: string | null
 }
 
 function ColorEditCell({ id, value, field, api }: GridRenderEditCellParams) {
@@ -104,15 +119,23 @@ function ColorEditCell({ id, value, field, api }: GridRenderEditCellParams) {
   )
 }
 
+interface User {
+  id: number
+  loginName: string
+  firstName: string
+  lastName: string
+}
+
 interface SiteModalProps {
   open: boolean
   site: Site | null
   isEdit: boolean
+  users: User[]
   onClose: () => void
   onSave: (site: Omit<Site, 'id'>) => Promise<void>
 }
 
-function SiteModal({ open, site, isEdit, onClose, onSave }: SiteModalProps) {
+function SiteModal({ open, site, isEdit, users, onClose, onSave }: SiteModalProps) {
   const [formData, setFormData] = useState({ key: '', name: '', color: '#1f6feb' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -265,6 +288,95 @@ function SiteModal({ open, site, isEdit, onClose, onSave }: SiteModalProps) {
                 </Box>
               </Box>
 
+              {/* Audit fields - read-only, only shown when editing */}
+              {isEdit && site && (
+                <Box sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 600, mb: 2, display: 'block' }}>
+                    Audit Information
+                  </Typography>
+                  <Stack spacing={2}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', mb: 0.5, display: 'block' }}>
+                        Created By
+                      </Typography>
+                      <TextField
+                        value={
+                          site.createdBy
+                            ? (() => {
+                                const creator = users.find((u) => u.id === site.createdBy)
+                                return creator ? `${creator.firstName} ${creator.lastName} (${creator.loginName})` : `User ${site.createdBy}`
+                              })()
+                            : 'N/A'
+                        }
+                        fullWidth
+                        disabled
+                        size="small"
+                        sx={{
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: 2,
+                          },
+                        }}
+                      />
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', mb: 0.5, display: 'block' }}>
+                        Created On
+                      </Typography>
+                      <TextField
+                        value={site.createdOn ? new Date(site.createdOn).toLocaleString() : 'N/A'}
+                        fullWidth
+                        disabled
+                        size="small"
+                        sx={{
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: 2,
+                          },
+                        }}
+                      />
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', mb: 0.5, display: 'block' }}>
+                        Updated By
+                      </Typography>
+                      <TextField
+                        value={
+                          site.updatedBy
+                            ? (() => {
+                                const updater = users.find((u) => u.id === site.updatedBy)
+                                return updater ? `${updater.firstName} ${updater.lastName} (${updater.loginName})` : `User ${site.updatedBy}`
+                              })()
+                            : 'N/A'
+                        }
+                        fullWidth
+                        disabled
+                        size="small"
+                        sx={{
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: 2,
+                          },
+                        }}
+                      />
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', mb: 0.5, display: 'block' }}>
+                        Updated On
+                      </Typography>
+                      <TextField
+                        value={site.updatedOn ? new Date(site.updatedOn).toLocaleString() : 'N/A'}
+                        fullWidth
+                        disabled
+                        size="small"
+                        sx={{
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: 2,
+                          },
+                        }}
+                      />
+                    </Box>
+                  </Stack>
+                </Box>
+              )}
+
               <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
                 <Button
                   onClick={onClose}
@@ -281,12 +393,13 @@ function SiteModal({ open, site, isEdit, onClose, onSave }: SiteModalProps) {
                   type="submit"
                   variant="contained"
                   disabled={saving || !formData.key || !formData.name || !formData.color}
+                  startIcon={saving ? undefined : <Save />}
                   sx={{
                     borderRadius: 2,
                     textTransform: 'none',
                   }}
                 >
-                  {saving ? <CircularProgress size={20} color="inherit" /> : isEdit ? 'Update' : 'Create'}
+                  {saving ? <CircularProgress size={20} color="inherit" /> : 'Save'}
                 </Button>
               </Box>
             </Stack>
@@ -305,6 +418,7 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
   const [sites, setSites] = useState<Site[]>([])
+  const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedRows, setSelectedRows] = useState<GridRowSelectionModel>([])
@@ -314,6 +428,16 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
   const [searchTerm, setSearchTerm] = useState('')
   const [isSearchFocused, setIsSearchFocused] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const dataGridContainerRef = useRef<HTMLDivElement>(null)
+  const [columnOrder, setColumnOrder] = useState<string[]>(['select', 'name', 'key', 'color', 'createdBy', 'createdOn', 'updatedBy', 'updatedOn'])
+  const [optionsAnchor, setOptionsAnchor] = useState<null | HTMLElement>(null)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [deleteSecondConfirmOpen, setDeleteSecondConfirmOpen] = useState(false)
+  const [pendingDeleteRows, setPendingDeleteRows] = useState<GridRowSelectionModel>([])
+  const [paginationModel, setPaginationModel] = useState<GridPaginationModel>({ page: 0, pageSize: 25 })
+  const [toastOpen, setToastOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
+  const [toastSeverity, setToastSeverity] = useState<'success' | 'error'>('success')
 
   useEffect(() => {
     fetchSites()
@@ -351,14 +475,23 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
     try {
       setLoading(true)
       setError(null)
-      const response = await fetch('http://localhost:4000/sites')
-      if (!response.ok) throw new Error('Failed to fetch sites')
-      const data = await response.json()
-      setSites(data || [])
+      const [sitesResponse, usersResponse] = await Promise.all([
+        apiFetch('http://localhost:4000/sites'),
+        apiFetch('http://localhost:4000/users'),
+      ])
+      if (!sitesResponse.ok) throw new Error('Failed to fetch sites')
+      if (!usersResponse.ok) throw new Error('Failed to fetch users')
+      const [sitesData, usersData] = await Promise.all([
+        sitesResponse.json(),
+        usersResponse.json(),
+      ])
+      setSites(sitesData || [])
+      setUsers(usersData || [])
     } catch (error) {
-      console.error('Error fetching sites:', error)
-      setError(error instanceof Error ? error.message : 'Failed to load sites')
+      console.error('Error fetching data:', error)
+      setError(error instanceof Error ? error.message : 'Failed to load data')
       setSites([])
+      setUsers([])
     } finally {
       setLoading(false)
     }
@@ -366,7 +499,7 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
 
   const processRowUpdate = async (newRow: Site) => {
     try {
-      const response = await fetch(`http://localhost:4000/sites/${newRow.id}`, {
+      const response = await apiFetch(`http://localhost:4000/sites/${newRow.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -387,6 +520,9 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
       setSites((prevSites) =>
         prevSites.map((s) => (s.id === updatedSite.id ? updatedSite : s))
       )
+      setToastMessage('Data saved successfully')
+      setToastSeverity('success')
+      setToastOpen(true)
       return updatedSite
     } catch (error) {
       console.error('Error updating site:', error)
@@ -413,7 +549,7 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
   const handleSaveSite = async (siteData: Omit<Site, 'id'>) => {
     if (isEditMode && editingSite) {
       // Update existing site
-      const response = await fetch(`http://localhost:4000/sites/${editingSite.id}`, {
+      const response = await apiFetch(`http://localhost:4000/sites/${editingSite.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -430,9 +566,12 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
       setSites((prevSites) =>
         prevSites.map((s) => (s.id === updatedSite.id ? updatedSite : s))
       )
+      setToastMessage('Site updated successfully')
+      setToastSeverity('success')
+      setToastOpen(true)
     } else {
       // Create new site
-      const response = await fetch('http://localhost:4000/sites', {
+      const response = await apiFetch('http://localhost:4000/sites', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -447,6 +586,9 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
 
       const createdSite = await response.json()
       setSites((prevSites) => [...prevSites, createdSite])
+      setToastMessage('Site created successfully')
+      setToastSeverity('success')
+      setToastOpen(true)
     }
   }
 
@@ -464,13 +606,159 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
     toggleRowSelection(params.row.id)
   }
 
-  const handleDelete = useCallback(async () => {
+  // Context menu
+  const {
+    handleTouchStart,
+    handleTouchEnd,
+    handleTouchMove,
+    handleContextMenu,
+    ContextMenuComponent,
+  } = useDataGridContextMenu({
+    onCreate: handleCreate,
+    onEdit: (rowId) => {
+      const site = sites.find((s) => s.id === rowId)
+      if (site) {
+        setEditingSite(site)
+        setIsEditMode(true)
+        setModalOpen(true)
+      }
+    },
+    onDelete: (rowId) => {
+      setPendingDeleteRows([rowId] as GridRowSelectionModel)
+      setDeleteConfirmOpen(true)
+    },
+  })
+
+  // Add event listeners for context menu
+  useEffect(() => {
+    const container = dataGridContainerRef.current
+    if (!container) return
+
+    const handleContextMenuEvent = (e: MouseEvent) => {
+      // Prevent default browser context menu
+      e.preventDefault()
+      e.stopPropagation()
+      
+      const target = e.target as HTMLElement
+      const cell = target.closest('.MuiDataGrid-cell')
+      if (cell) {
+        const row = cell.closest('.MuiDataGrid-row')
+        if (row) {
+          // Try multiple methods to get row ID
+          let rowId: number | null = null
+          
+          // Method 1: Check data-id attribute
+          const dataId = row.getAttribute('data-id')
+          if (dataId) {
+            rowId = parseInt(dataId)
+          }
+          
+          // Method 2: Extract from className (format: data-grid-row-{id})
+          if (!rowId || isNaN(rowId)) {
+            const classList = Array.from(row.classList)
+            const rowClass = classList.find((cls) => cls.startsWith('data-grid-row-'))
+            if (rowClass) {
+              rowId = parseInt(rowClass.replace('data-grid-row-', ''))
+            }
+          }
+          
+          // Method 3: Get from aria-rowindex and find in DataGrid
+          if ((!rowId || isNaN(rowId)) && row.hasAttribute('aria-rowindex')) {
+            const rowIndex = parseInt(row.getAttribute('aria-rowindex') || '0')
+            // Find the DataGrid and get row by index
+            const dataGrid = container.querySelector('.MuiDataGrid-root')
+            if (dataGrid) {
+              // This is a fallback - we'll use the filtered sites array
+              const filteredSites = sites.filter((site) => {
+                if (!searchTerm) return true
+                const search = searchTerm.toLowerCase()
+                return (
+                  site.name.toLowerCase().includes(search) ||
+                  site.key.toLowerCase().includes(search)
+                )
+              })
+              // aria-rowindex is 1-based, but we need to account for header row
+              if (rowIndex > 1 && rowIndex - 2 < filteredSites.length) {
+                rowId = filteredSites[rowIndex - 2].id
+              }
+            }
+          }
+          
+          if (rowId && !isNaN(rowId)) {
+            handleContextMenu(e as any, rowId)
+          } else {
+            // If no row ID found, still show menu but without row-specific actions
+            handleContextMenu(e as any, null)
+          }
+        } else {
+          // Right-click outside a row - show menu without row-specific actions
+          handleContextMenu(e as any, null)
+        }
+      } else {
+        // Right-click outside a cell - show menu without row-specific actions
+        handleContextMenu(e as any, null)
+      }
+    }
+
+
+    const handleTouchStartEvent = (e: TouchEvent) => {
+      const target = e.target as HTMLElement
+      const cell = target.closest('.MuiDataGrid-cell')
+      if (cell) {
+        const row = cell.closest('.MuiDataGrid-row')
+        if (row) {
+          // Extract row ID from className (format: data-grid-row-{id})
+          const classList = Array.from(row.classList)
+          const rowClass = classList.find((cls) => cls.startsWith('data-grid-row-'))
+          if (rowClass) {
+            const rowId = parseInt(rowClass.replace('data-grid-row-', ''))
+            if (!isNaN(rowId)) {
+              // Prevent default to avoid interfering with DataGrid
+              e.preventDefault()
+              e.stopPropagation()
+              handleTouchStart(e as any, rowId)
+            }
+          }
+        }
+      }
+    }
+
+    const handleTouchEndEvent = () => {
+      handleTouchEnd()
+    }
+
+    const handleTouchMoveEvent = (e: TouchEvent) => {
+      handleTouchMove(e as any)
+    }
+
+    // Use capture phase to catch events before DataGrid handles them
+    container.addEventListener('contextmenu', handleContextMenuEvent, true)
+    container.addEventListener('touchstart', handleTouchStartEvent, true)
+    container.addEventListener('touchend', handleTouchEndEvent, true)
+    container.addEventListener('touchmove', handleTouchMoveEvent, true)
+
+    return () => {
+      container.removeEventListener('contextmenu', handleContextMenuEvent, true)
+      container.removeEventListener('touchstart', handleTouchStartEvent, true)
+      container.removeEventListener('touchend', handleTouchEndEvent, true)
+      container.removeEventListener('touchmove', handleTouchMoveEvent, true)
+    }
+  }, [handleTouchStart, handleTouchEnd, handleTouchMove, handleContextMenu, sites, searchTerm])
+
+  const handleDeleteClick = useCallback(() => {
     if (selectedRows.length === 0) return
+
+    setPendingDeleteRows(selectedRows)
+    setDeleteConfirmOpen(true)
+  }, [selectedRows])
+
+  const performDelete = useCallback(async () => {
+    if (pendingDeleteRows.length === 0) return
 
     try {
       setError(null)
-      const deletePromises = selectedRows.map((id) =>
-        fetch(`http://localhost:4000/sites/${id}`, {
+      const deletePromises = pendingDeleteRows.map((id) =>
+        apiFetch(`http://localhost:4000/sites/${id}`, {
           method: 'DELETE',
         })
       )
@@ -483,28 +771,92 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
       }
 
       setSites((prevSites) =>
-        prevSites.filter((s) => !selectedRows.includes(s.id))
+        prevSites.filter((s) => !pendingDeleteRows.includes(s.id))
       )
       setSelectedRows([])
+      const deleteCount = pendingDeleteRows.length
+      setPendingDeleteRows([])
+      setToastMessage(`${deleteCount === 1 ? 'Site' : `${deleteCount} sites`} deleted successfully`)
+      setToastSeverity('success')
+      setToastOpen(true)
     } catch (error) {
       console.error('Error deleting sites:', error)
       setError(error instanceof Error ? error.message : 'Failed to delete sites')
+    } finally {
+      setDeleteConfirmOpen(false)
+      setDeleteSecondConfirmOpen(false)
     }
-  }, [selectedRows])
+  }, [pendingDeleteRows])
+
+  const handleDeleteConfirm = useCallback(() => {
+    if (pendingDeleteRows.length > 1) {
+      // Multiple items: close first dialog, open second
+      setDeleteConfirmOpen(false)
+      setDeleteSecondConfirmOpen(true)
+    } else {
+      // Single item: proceed with delete
+      performDelete()
+    }
+  }, [pendingDeleteRows, performDelete])
+
+  const handleDeleteSecondConfirm = useCallback(() => {
+    setDeleteSecondConfirmOpen(false)
+    performDelete()
+  }, [performDelete])
+
+  const handleDeleteCancel = useCallback(() => {
+    setDeleteConfirmOpen(false)
+    setDeleteSecondConfirmOpen(false)
+    setPendingDeleteRows([])
+  }, [])
+
+  const handleOptionsClick = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    setOptionsAnchor(event.currentTarget)
+  }, [])
+
+  const handleOptionsClose = () => {
+    setOptionsAnchor(null)
+  }
 
   useEffect(() => {
     if (!onFooterButtons) return
 
     onFooterButtons(
-      <ButtonGroup variant="outlined" sx={{ borderRadius: 2 }}>
+      <ButtonGroup 
+        variant="outlined" 
+        sx={{ 
+          borderRadius: 2,
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+          transition: 'all 0.3s ease',
+        }}
+      >
         <Button
           startIcon={<Add />}
           onClick={handleCreate}
           sx={{
             textTransform: 'none',
             borderRadius: '2px 0 0 2px',
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+            '&:hover': {
+              bgcolor: 'primary.dark',
+              transform: 'scale(1.02)',
+            },
+            '&:disabled': {
+              bgcolor: 'action.disabledBackground',
+              color: 'action.disabled',
+              transform: 'scale(1)',
+            },
             '& .MuiButton-startIcon': {
               margin: isMobile ? 0 : '0 8px 0 -4px',
+              transition: 'transform 0.3s ease',
+            },
+            '&:hover .MuiButton-startIcon': {
+              transform: 'scale(1.1)',
             },
           }}
         >
@@ -519,8 +871,25 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
           sx={{
             textTransform: 'none',
             borderRadius: 0,
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+            '&:hover:not(:disabled)': {
+              bgcolor: 'primary.dark',
+              transform: 'scale(1.02)',
+            },
+            '&:disabled': {
+              bgcolor: 'action.disabledBackground',
+              color: 'action.disabled',
+              transform: 'scale(1)',
+            },
             '& .MuiButton-startIcon': {
               margin: isMobile ? 0 : '0 8px 0 -4px',
+              transition: 'transform 0.3s ease',
+            },
+            '&:hover:not(:disabled) .MuiButton-startIcon': {
+              transform: 'scale(1.1)',
             },
           }}
         >
@@ -530,19 +899,74 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
         </Button>
         <Button
           startIcon={<Delete />}
-          onClick={handleDelete}
+          onClick={handleDeleteClick}
           disabled={selectedRows.length === 0}
           color="error"
           sx={{
             textTransform: 'none',
-            borderRadius: '0 2px 2px 0',
+            borderRadius: 0,
+            bgcolor: 'error.main',
+            color: 'error.contrastText',
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+            '&:hover:not(:disabled)': {
+              bgcolor: 'error.dark',
+              transform: 'scale(1.02)',
+            },
+            '&:disabled': {
+              bgcolor: 'action.disabledBackground',
+              color: 'action.disabled',
+              transform: 'scale(1)',
+            },
             '& .MuiButton-startIcon': {
               margin: isMobile ? 0 : '0 8px 0 -4px',
+              transition: 'transform 0.3s ease',
+            },
+            '&:hover:not(:disabled) .MuiButton-startIcon': {
+              transform: 'scale(1.1)',
             },
           }}
         >
           <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
             Delete {selectedRows.length > 0 && `(${selectedRows.length})`}
+          </Box>
+        </Button>
+        <Button
+          startIcon={<MoreVert />}
+          onClick={handleOptionsClick}
+          disabled={selectedRows.length !== 1}
+          sx={{
+            textTransform: 'none',
+            borderRadius: '0 2px 2px 0',
+            borderLeft: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+            '&:not(:disabled)': {
+              borderColor: 'primary.main',
+            },
+            '&:hover:not(:disabled)': {
+              bgcolor: 'primary.dark',
+              transform: 'scale(1.02)',
+            },
+            '&:disabled': {
+              bgcolor: 'action.disabledBackground',
+              color: 'action.disabled',
+              transform: 'scale(1)',
+            },
+            '& .MuiButton-startIcon': {
+              margin: isMobile ? 0 : '0 8px 0 -4px',
+              transition: 'transform 0.3s ease',
+            },
+            '&:hover:not(:disabled) .MuiButton-startIcon': {
+              transform: 'scale(1.1)',
+            },
+          }}
+        >
+          <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+            Options
           </Box>
         </Button>
       </ButtonGroup>
@@ -553,9 +977,9 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
         onFooterButtons(null)
       }
     }
-  }, [onFooterButtons, selectedRows, isMobile, handleCreate, handleEdit, handleDelete])
+  }, [onFooterButtons, selectedRows, isMobile, handleCreate, handleEdit, handleDeleteClick, handleOptionsClick])
 
-  const columns: GridColDef[] = [
+  const defaultColumns: GridColDef[] = [
     {
       field: 'select',
       headerName: '',
@@ -661,7 +1085,224 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
       ),
       renderEditCell: (params) => <ColorEditCell {...params} />,
     },
+    {
+      field: 'createdBy',
+      headerName: 'Created By',
+      width: 120,
+      editable: false,
+      valueGetter: (value, row) => {
+        if (!row.createdBy) return null
+        const creator = users.find((u) => u.id === row.createdBy)
+        return creator ? `${creator.firstName} ${creator.lastName}` : `User ${row.createdBy}`
+      },
+    },
+    {
+      field: 'createdOn',
+      headerName: 'Created On',
+      width: 180,
+      editable: false,
+      valueGetter: (value, row) => {
+        if (!row.createdOn) return null
+        return new Date(row.createdOn).toLocaleString()
+      },
+    },
+    {
+      field: 'updatedBy',
+      headerName: 'Updated By',
+      width: 120,
+      editable: false,
+      valueGetter: (value, row) => {
+        if (!row.updatedBy) return null
+        const updater = users.find((u) => u.id === row.updatedBy)
+        return updater ? `${updater.firstName} ${updater.lastName}` : `User ${row.updatedBy}`
+      },
+    },
+    {
+      field: 'updatedOn',
+      headerName: 'Updated On',
+      width: 180,
+      editable: false,
+      valueGetter: (value, row) => {
+        if (!row.updatedOn) return null
+        return new Date(row.updatedOn).toLocaleString()
+      },
+    },
   ]
+
+  // Reorder columns based on columnOrder state
+  const columns = columnOrder.length > 0
+    ? columnOrder
+        .map((field) => defaultColumns.find((col) => col.field === field))
+        .filter((col): col is GridColDef => col !== undefined)
+    : defaultColumns
+
+  // Initialize column order on mount
+  useEffect(() => {
+    if (columnOrder.length === 0) {
+      setColumnOrder(defaultColumns.map((col) => col.field))
+    }
+  }, [])
+
+  // Handle column reordering
+  const handleColumnOrderChange = useCallback((newOrder: string[]) => {
+    setColumnOrder(newOrder)
+    // Persist to localStorage
+    localStorage.setItem('siteManagerColumnOrder', JSON.stringify(newOrder))
+  }, [])
+
+  // Load column order from localStorage on mount
+  useEffect(() => {
+    const savedOrder = localStorage.getItem('siteManagerColumnOrder')
+    if (savedOrder) {
+      try {
+        const parsed = JSON.parse(savedOrder) as string[]
+        // Validate that all columns exist
+        const validOrder = parsed.filter((field) => 
+          defaultColumns.some((col) => col.field === field)
+        )
+        // Add any missing columns
+        const missingColumns = defaultColumns
+          .map((col) => col.field)
+          .filter((field) => !validOrder.includes(field))
+        if (validOrder.length > 0 || missingColumns.length > 0) {
+          setColumnOrder([...validOrder, ...missingColumns])
+        }
+      } catch (e) {
+        // Invalid JSON, use default
+        setColumnOrder(defaultColumns.map((col) => col.field))
+      }
+    }
+  }, [])
+
+  // Implement custom column drag and drop
+  useEffect(() => {
+    const container = dataGridContainerRef.current
+    if (!container) return
+
+    let draggedColumn: HTMLElement | null = null
+    let draggedIndex = -1
+
+    const handleDragStart = (e: DragEvent) => {
+      const target = e.target as HTMLElement
+      const headerCell = target.closest('.MuiDataGrid-columnHeader')
+      if (!headerCell) return
+
+      draggedColumn = headerCell
+      const field = headerCell.getAttribute('data-field')
+      if (field) {
+        draggedIndex = columnOrder.indexOf(field)
+        if (draggedIndex === -1) return
+
+        e.dataTransfer!.effectAllowed = 'move'
+        e.dataTransfer!.setData('text/plain', field)
+        headerCell.style.opacity = '0.5'
+      }
+    }
+
+    const handleDragOver = (e: DragEvent) => {
+      e.preventDefault()
+      e.dataTransfer!.dropEffect = 'move'
+
+      const target = e.target as HTMLElement
+      const headerCell = target.closest('.MuiDataGrid-columnHeader')
+      if (!headerCell || headerCell === draggedColumn) return
+
+      const field = headerCell.getAttribute('data-field')
+      if (field) {
+        const dropIndex = columnOrder.indexOf(field)
+        if (dropIndex === -1 || dropIndex === draggedIndex) return
+
+        // Visual feedback
+        headerCell.style.borderLeft = '2px solid'
+        headerCell.style.borderLeftColor = theme.palette.primary.main
+      }
+    }
+
+    const handleDragLeave = (e: DragEvent) => {
+      const target = e.target as HTMLElement
+      const headerCell = target.closest('.MuiDataGrid-columnHeader')
+      if (headerCell) {
+        headerCell.style.borderLeft = ''
+      }
+    }
+
+    const handleDrop = (e: DragEvent) => {
+      e.preventDefault()
+
+      const target = e.target as HTMLElement
+      const headerCell = target.closest('.MuiDataGrid-columnHeader')
+      if (!headerCell || !draggedColumn) return
+
+      const dropField = headerCell.getAttribute('data-field')
+      const dragField = draggedColumn.getAttribute('data-field')
+      
+      if (!dropField || !dragField || dropField === dragField) {
+        draggedColumn.style.opacity = ''
+        headerCell.style.borderLeft = ''
+        draggedColumn = null
+        return
+      }
+
+      const dropIndex = columnOrder.indexOf(dropField)
+      const dragIndex = columnOrder.indexOf(dragField)
+
+      if (dropIndex !== -1 && dragIndex !== -1) {
+        const newOrder = [...columnOrder]
+        newOrder.splice(dragIndex, 1)
+        newOrder.splice(dropIndex, 0, dragField)
+        handleColumnOrderChange(newOrder)
+      }
+
+      draggedColumn.style.opacity = ''
+      headerCell.style.borderLeft = ''
+      draggedColumn = null
+    }
+
+    const handleDragEnd = () => {
+      if (draggedColumn) {
+        draggedColumn.style.opacity = ''
+      }
+      draggedColumn = null
+    }
+
+    // Attach event listeners to column headers
+    const setupHeaders = () => {
+      const headers = container.querySelectorAll('.MuiDataGrid-columnHeader')
+      headers.forEach((header) => {
+        const field = header.getAttribute('data-field')
+        if (field && field !== 'select') {
+          const headerElement = header as HTMLElement
+          headerElement.draggable = true
+          headerElement.addEventListener('dragstart', handleDragStart as EventListener)
+          headerElement.addEventListener('dragover', handleDragOver as EventListener)
+          headerElement.addEventListener('dragleave', handleDragLeave as EventListener)
+          headerElement.addEventListener('drop', handleDrop as EventListener)
+          headerElement.addEventListener('dragend', handleDragEnd as EventListener)
+          headerElement.style.cursor = 'grab'
+        }
+      })
+    }
+
+    // Setup headers after a short delay to ensure DataGrid has rendered
+    const timeoutId = setTimeout(setupHeaders, 100)
+
+    // Re-setup headers when columnOrder changes
+    const observer = new MutationObserver(setupHeaders)
+    observer.observe(container, { childList: true, subtree: true })
+
+    return () => {
+      clearTimeout(timeoutId)
+      observer.disconnect()
+      const headers = container.querySelectorAll('.MuiDataGrid-columnHeader')
+      headers.forEach((header) => {
+        header.removeEventListener('dragstart', handleDragStart as EventListener)
+        header.removeEventListener('dragover', handleDragOver as EventListener)
+        header.removeEventListener('dragleave', handleDragLeave as EventListener)
+        header.removeEventListener('drop', handleDrop as EventListener)
+        header.removeEventListener('dragend', handleDragEnd as EventListener)
+      })
+    }
+  }, [columnOrder, handleColumnOrderChange, theme.palette.primary.main])
 
   return (
     <Box
@@ -730,7 +1371,11 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
             />
           </Paper>
 
-          <Paper elevation={0} sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <Paper 
+            elevation={0} 
+            ref={dataGridContainerRef}
+            sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+          >
             {error ? (
               <Box sx={{ p: 3, display: 'flex', justifyContent: 'center' }}>
                 <Alert severity="error" onClose={() => setError(null)}>
@@ -757,28 +1402,84 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
                 getRowId={(row) => row.id}
                 onRowClick={handleRowClick}
                 slotProps={{
+                  row: {
+                    className: (params: any) => `data-grid-row-${params.id}`,
+                  },
+                }}
+                onCellDoubleClick={(params) => {
+                  // Enable editing on double-click
+                  if (params.field === 'select') return
+                  
+                  const column = columns.find((col) => col.field === params.field)
+                  if (!column || !column.editable) return
+                  
+                  const isEditable = typeof column.editable === 'function' 
+                    ? (column.editable as (params: any) => boolean)(params) 
+                    : column.editable === true
+                  
+                  if (isEditable) {
+                    params.api.startCellEditMode({ id: params.id, field: params.field })
+                  }
+                }}
+                slotProps={{
                   baseSelect: {
                     autoFocus: false,
                   },
                 }}
-                slots={{
-                  footer: () => (
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        px: 2,
-                        py: 1,
-                        borderTop: '1px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      <Typography variant="body2" color="text.secondary">
-                        {sites.length} {sites.length === 1 ? 'site' : 'sites'}
-                      </Typography>
-                    </Box>
-                  ),
+                onCellKeyDown={(params, event) => {
+                  // Handle TAB to move to next editable field
+                  if (event.key === 'Tab' && !event.shiftKey) {
+                    event.preventDefault()
+                    const currentField = params.field
+                    const currentRowId = params.id
+                    const editableColumns = columns.filter((col) => col.field !== 'select' && col.editable)
+                    const currentIndex = editableColumns.findIndex((col) => col.field === currentField)
+                    
+                    if (currentIndex >= 0 && currentIndex < editableColumns.length - 1) {
+                      // Move to next column in same row
+                      const nextField = editableColumns[currentIndex + 1].field
+                      params.api.stopCellEditMode({ id: currentRowId, field: currentField })
+                      setTimeout(() => {
+                        params.api.startCellEditMode({ id: currentRowId, field: nextField })
+                      }, 0)
+                    } else {
+                      // Move to first column of next row
+                      const nextRowId = sites.findIndex((s) => s.id === currentRowId) + 1
+                      if (nextRowId < sites.length) {
+                        const nextRow = sites[nextRowId]
+                        params.api.stopCellEditMode({ id: currentRowId, field: currentField })
+                        setTimeout(() => {
+                          params.api.startCellEditMode({ id: nextRow.id, field: editableColumns[0].field })
+                        }, 0)
+                      }
+                    }
+                  } else if (event.key === 'Tab' && event.shiftKey) {
+                    // Handle Shift+TAB to move to previous field
+                    event.preventDefault()
+                    const currentField = params.field
+                    const currentRowId = params.id
+                    const editableColumns = columns.filter((col) => col.field !== 'select' && col.editable)
+                    const currentIndex = editableColumns.findIndex((col) => col.field === currentField)
+                    
+                    if (currentIndex > 0) {
+                      // Move to previous column in same row
+                      const prevField = editableColumns[currentIndex - 1].field
+                      params.api.stopCellEditMode({ id: currentRowId, field: currentField })
+                      setTimeout(() => {
+                        params.api.startCellEditMode({ id: currentRowId, field: prevField })
+                      }, 0)
+                    } else {
+                      // Move to last column of previous row
+                      const prevRowId = sites.findIndex((s) => s.id === currentRowId) - 1
+                      if (prevRowId >= 0) {
+                        const prevRow = sites[prevRowId]
+                        params.api.stopCellEditMode({ id: currentRowId, field: currentField })
+                        setTimeout(() => {
+                          params.api.startCellEditMode({ id: prevRow.id, field: editableColumns[editableColumns.length - 1].field })
+                        }, 0)
+                      }
+                    }
+                  }
                 }}
                 sx={{
                   border: 'none',
@@ -788,17 +1489,20 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
                   '& .MuiDataGrid-cell:focus-within': {
                     outline: 'none',
                   },
+                  '& .MuiDataGrid-columnHeaders': {
+                    bgcolor: 'background.paper',
+                    borderBottom: '1px solid',
+                    borderColor: 'divider',
+                  },
                   '& .MuiDataGrid-row:hover': {
                     bgcolor: 'action.hover',
                   },
                 }}
                 disableColumnMenu
+                pagination
                 pageSizeOptions={[10, 25, 50, 100]}
-                initialState={{
-                  pagination: {
-                    paginationModel: { pageSize: 25 },
-                  },
-                }}
+                paginationModel={paginationModel}
+                onPaginationModelChange={setPaginationModel}
               />
             )}
           </Paper>
@@ -808,6 +1512,7 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
           open={modalOpen}
           site={editingSite}
           isEdit={isEditMode}
+          users={users}
           onClose={() => {
             setModalOpen(false)
             setEditingSite(null)
@@ -815,6 +1520,134 @@ function SiteManager({ onFooterButtons }: SiteManagerProps = {}) {
           }}
           onSave={handleSaveSite}
         />
+        {ContextMenuComponent}
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog
+          open={deleteConfirmOpen}
+          onClose={handleDeleteCancel}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle>
+            {pendingDeleteRows.length > 1 ? 'Confirm Deletion' : 'Confirm Delete Site'}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {pendingDeleteRows.length > 1
+                ? `Are you sure you want to delete ${pendingDeleteRows.length} sites? This action cannot be undone.`
+                : 'Are you sure you want to delete this site? This action cannot be undone.'}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleDeleteCancel} color="inherit">
+              Cancel
+            </Button>
+            <Button onClick={handleDeleteConfirm} color="error" variant="contained">
+              {pendingDeleteRows.length > 1 ? 'Continue' : 'Delete'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Second Confirmation Dialog for Multiple Deletions */}
+        <Dialog
+          open={deleteSecondConfirmOpen}
+          onClose={handleDeleteCancel}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle>Final Confirmation</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              You are about to delete {pendingDeleteRows.length} sites. This action is permanent and cannot be undone. Are you absolutely sure?
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleDeleteCancel} color="inherit">
+              Cancel
+            </Button>
+            <Button onClick={handleDeleteSecondConfirm} color="error" variant="contained">
+              Yes, Delete All
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Menu
+          anchorEl={optionsAnchor}
+          open={Boolean(optionsAnchor)}
+          onClose={handleOptionsClose}
+          anchorOrigin={{
+            vertical: 'top',
+            horizontal: 'right',
+          }}
+          transformOrigin={{
+            vertical: 'bottom',
+            horizontal: 'right',
+          }}
+        >
+          <MenuItem onClick={handleOptionsClose}>
+            <Typography variant="body2">Option 1</Typography>
+          </MenuItem>
+          <MenuItem onClick={handleOptionsClose}>
+            <Typography variant="body2">Option 2</Typography>
+          </MenuItem>
+        </Menu>
+
+        <Menu
+          anchorEl={optionsAnchor}
+          open={Boolean(optionsAnchor)}
+          onClose={handleOptionsClose}
+          anchorOrigin={{
+            vertical: 'top',
+            horizontal: 'right',
+          }}
+          transformOrigin={{
+            vertical: 'bottom',
+            horizontal: 'right',
+          }}
+        >
+          <MenuItem onClick={handleOptionsClose}>
+            <Typography variant="body2">Option 1</Typography>
+          </MenuItem>
+          <MenuItem onClick={handleOptionsClose}>
+            <Typography variant="body2">Option 2</Typography>
+          </MenuItem>
+        </Menu>
+
+        {/* Toast Notification */}
+        <Snackbar
+          open={toastOpen}
+          autoHideDuration={3000}
+          onClose={() => setToastOpen(false)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          TransitionComponent={(props) => <Slide {...props} direction="left" />}
+          sx={{
+            '& .MuiSnackbar-root': {
+              animation: 'slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+            },
+            '@keyframes slideInRight': {
+              '0%': {
+                transform: 'translateX(100%)',
+                opacity: 0,
+              },
+              '100%': {
+                transform: 'translateX(0)',
+                opacity: 1,
+              },
+            },
+          }}
+        >
+          <Alert
+            onClose={() => setToastOpen(false)}
+            severity={toastSeverity}
+            sx={{
+              width: '100%',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+            }}
+          >
+            {toastMessage}
+          </Alert>
+        </Snackbar>
     </Box>
   )
 }
